@@ -1,0 +1,466 @@
+
+---
+title: "Association Between Physical Activity, BMI, and Hypertension: An Analysis of 2023 BRFSS Data"
+author: "Tiffany Morales"
+date: "December 2026"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    theme: cosmo
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 8,
+  fig.height = 6
+)
+```
+
+**Course:** PUBH 422 - Statistical Programming in Health Data Management and Visualization
+
+**Instructor:** Dr. Lohuwa Mamudu
+
+# Introduction
+
+Physical activity is an important component of cardiovascular health and overall well-being. Physical inactivity is associated with several chronic health conditions, including obesity and hypertension. Understanding the relationships between physical activity, body mass index (BMI), and hypertension can help identify opportunities for public health interventions and disease prevention.
+
+This project analyzes data from the 2023 Behavioral Risk Factor Surveillance System (BRFSS) to examine the relationships between physical activity, BMI, hypertension, and selected demographic and health characteristics among adult respondents.
+
+## Research Question
+
+Is physical activity status associated with hypertension among adults participating in the 2023 BRFSS survey, and how does BMI differ between physically active and inactive respondents?
+
+## Hypotheses
+
+- **Null hypothesis (H0):** There is no association between physical activity status and hypertension.
+- **Alternative hypothesis (Ha):** There is an association between physical activity status and hypertension.
+
+## Public Health Significance
+
+Identifying associations between physical activity and cardiovascular health may help public health professionals develop targeted health promotion programs. This analysis may also provide insight into differences in health outcomes between physically active and inactive adults.
+
+# Data Source and Methodology
+
+## Data Source
+
+The data used in this project were obtained from the Centers for Disease Control and Prevention (CDC) 2023 Behavioral Risk Factor Surveillance System (BRFSS).
+
+The original imported dataset contained 433,323 observations and 350 variables. Six variables were selected for this analysis.
+
+## Selected Variables
+
+| Original Variable | Variable Name | Data Type | Description |
+|---|---|---|---|
+| _AGE80 | Age | Quantitative | Age in years, capped at 80 |
+| _BMI5 | BMI | Quantitative | Body mass index (kg/m²) |
+| PHYSHLTH | PhysicalHealthDays | Quantitative | Days of poor physical health in the past 30 days |
+| EXERANY2 | PhysicalActivity | Categorical | Participation in physical activity outside regular employment in the past month |
+| BPHIGH6 | Hypertension | Categorical | Self-reported hypertension status |
+| SEXVAR | Sex | Categorical | Recorded sex |
+
+## Data Cleaning
+
+Data cleaning included selecting relevant variables, recoding categorical responses, converting BMI into standard units, and identifying missing or invalid responses.
+
+Observations with incomplete information for the selected variables were excluded using complete-case analysis.
+
+- Original sample size: 433,323
+- Excluded observations: 58,003
+- Final analytical sample: 375,320
+- Number of selected variables: 6
+- Percentage of observations retained: 86.61%
+
+The analysis was conducted using R and RStudio. The current analysis uses unweighted survey observations.
+
+# Descriptive Statistical Analysis
+
+## Quantitative Variables
+
+The quantitative variables examined in this study were age, body mass index (BMI), and the number of days of poor physical health during the previous 30 days.
+
+```{r load-data}
+library(dplyr)
+library(ggplot2)
+library(knitr)
+
+clean_data <- read.csv("output/clean_data.csv")
+
+dim(clean_data)
+```
+
+```{r descriptive-statistics}
+quantitative_data <- clean_data %>%
+  select(Age, BMI, PhysicalHealthDays)
+
+descriptive_stats <- data.frame(
+  Variable = names(quantitative_data),
+  Mean = sapply(quantitative_data, mean),
+  SD = sapply(quantitative_data, sd),
+  Median = sapply(quantitative_data, median),
+  Minimum = sapply(quantitative_data, min),
+  Maximum = sapply(quantitative_data, max),
+  Q1 = sapply(quantitative_data, quantile, probs = 0.25),
+  Q3 = sapply(quantitative_data, quantile, probs = 0.75)
+)
+
+kable(
+  descriptive_stats,
+  digits = 2,
+  row.names = FALSE,
+  caption = "Descriptive Statistics for Quantitative Variables"
+)
+```
+
+### Interpretation
+
+The average age of respondents was 55.47 years, with a standard deviation of 17.90 years. The median age was 58 years.
+
+The mean BMI was 28.46 kg/m², with a standard deviation of 6.52 kg/m². The median BMI was 27.37 kg/m². The mean being higher than the median suggests a right-skewed distribution.
+
+Respondents reported an average of 4.50 days of poor physical health during the previous 30 days, with a standard deviation of 8.84 days. The median was zero days, indicating that at least half of the respondents reported no days of poor physical health.
+
+## Categorical Variables
+
+Frequency distributions were calculated for physical activity status, hypertension status, and sex.
+
+```{r frequency-function}
+frequency_table <- function(variable) {
+  counts <- table(variable)
+
+  data.frame(
+    Category = names(counts),
+    Count = as.numeric(counts),
+    Proportion = as.numeric(prop.table(counts)),
+    Percentage = as.numeric(prop.table(counts) * 100)
+  )
+}
+```
+
+### Physical Activity Status
+
+```{r activity-frequency}
+kable(
+  frequency_table(clean_data$PhysicalActivity),
+  digits = 4,
+  caption = "Frequency Distribution of Physical Activity"
+)
+```
+
+Approximately 76.27% of respondents reported participating in physical activity outside their regular employment during the previous month, while 23.73% did not.
+
+### Hypertension Status
+
+```{r hypertension-frequency}
+kable(
+  frequency_table(clean_data$Hypertension),
+  digits = 4,
+  caption = "Frequency Distribution of Hypertension"
+)
+```
+
+Among the analytical sample, 41.65% reported having hypertension, while 58.35% did not.
+
+### Sex
+
+```{r sex-frequency}
+kable(
+  frequency_table(clean_data$Sex),
+  digits = 4,
+  caption = "Frequency Distribution by Sex"
+)
+```
+
+The sample consisted of 49.03% male respondents and 50.97% female respondents, indicating a relatively balanced distribution by sex.
+
+All percentages presented in this section are unweighted sample percentages rather than nationally representative population estimates.
+
+# Data Visualization
+
+Data visualizations were created using ggplot2 and base R to examine the distributions of selected variables and explore relationships between physical activity, BMI, hypertension, and sex.
+
+## Univariate Visualizations
+
+### Distribution of Body Mass Index
+
+```{r bmi-histogram, echo=FALSE, out.width="85%"}
+knitr::include_graphics("output/figures/plot1.png")
+```
+
+The distribution of BMI is right-skewed, with most observations concentrated between approximately 20 and 35 kg/m². A smaller number of respondents reported substantially higher BMI values, resulting in a long right tail.
+
+### Physical Activity Status
+
+```{r activity-barplot, echo=FALSE, out.width="85%"}
+knitr::include_graphics("output/figures/plot2.png")
+```
+
+The majority of respondents reported participating in physical activity. Approximately 76.27% were classified as active, compared with 23.73% classified as inactive.
+
+## Bivariate Visualizations
+
+### BMI by Physical Activity Status
+
+```{r bmi-activity, echo=FALSE, out.width="85%"}
+knitr::include_graphics("output/figures/plot3.png")
+```
+
+The boxplot shows that physically inactive respondents generally had a higher median BMI than physically active respondents. Both groups contained high BMI outliers, indicating substantial variability within the sample.
+
+### Hypertension by Physical Activity Status
+
+```{r hypertension-activity, echo=FALSE, out.width="85%"}
+knitr::include_graphics("output/figures/plot4.png")
+```
+
+Hypertension was reported by 38.06% of physically active respondents and 53.21% of physically inactive respondents. This represents a difference of 15.15 percentage points between the two groups.
+
+These findings suggest an association between physical activity status and hypertension, but do not establish causation.
+
+## Multivariate Visualizations
+
+### BMI by Physical Activity and Sex
+
+```{r bmi-activity-sex, echo=FALSE, out.width="85%"}
+knitr::include_graphics("output/figures/plot5.png")
+```
+
+When the sample was separated by sex, physically inactive respondents generally demonstrated higher median BMI values in both groups. This pattern suggests that the relationship between physical activity and BMI is present among both male and female respondents.
+
+### Hypertension by Physical Activity and Sex
+
+```{r hypertension-activity-sex, echo=FALSE, out.width="85%"}
+knitr::include_graphics("output/figures/plot6.png")
+```
+
+The percentage of respondents reporting hypertension was higher among physically inactive individuals in both sex categories. The visualization demonstrates that the overall association between physical activity and hypertension is also observed when the sample is stratified by sex.
+
+## Base R Visualization
+
+```{r base-r-histogram}
+hist(
+  clean_data$BMI,
+  breaks = 40,
+  main = "Distribution of Body Mass Index",
+  xlab = "BMI (kg/m2)",
+  ylab = "Frequency",
+  col = "steelblue",
+  border = "white"
+)
+```
+
+The base R histogram provides an additional visualization of BMI and confirms the right-skewed distribution observed in the ggplot2 histogram.
+
+## Correlation Analysis
+
+```{r correlation-analysis}
+library(corrplot)
+
+correlation_matrix <- cor(
+  clean_data %>%
+    select(Age, BMI, PhysicalHealthDays)
+)
+
+kable(
+  correlation_matrix,
+  digits = 4,
+  caption = "Pearson Correlation Matrix"
+)
+
+corrplot(
+  correlation_matrix,
+  method = "color",
+  type = "upper",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.srt = 45,
+  diag = FALSE
+)
+```
+
+### Interpretation
+
+The correlation between age and BMI was approximately -0.012, indicating a negligible negative linear relationship.
+
+Age and days of poor physical health demonstrated a weak positive correlation of approximately 0.100.
+
+BMI and days of poor physical health demonstrated a weak positive correlation of approximately 0.110.
+
+Overall, none of the quantitative variables demonstrated a strong linear correlation. These findings suggest that additional factors may contribute to differences in physical health outcomes.
+
+# Inferential Statistical Analysis
+
+## Pearson's Chi-Square Test of Independence
+
+A Pearson chi-square test of independence was conducted to determine whether physical activity status was associated with hypertension status. This test was selected because both variables are categorical.
+
+The significance level was set at 0.05.
+
+### Contingency Table
+
+```{r contingency-table}
+activity_hypertension <- table(
+  clean_data$PhysicalActivity,
+  clean_data$Hypertension
+)
+
+kable(
+  activity_hypertension,
+  caption = "Physical Activity and Hypertension Status"
+)
+```
+
+### Percentage Distribution
+
+```{r percentage-table}
+kable(
+  round(prop.table(activity_hypertension, 1) * 100, 2),
+  caption = "Hypertension Percentages by Physical Activity Status"
+)
+```
+
+Among physically active respondents, 38.06% reported hypertension, compared with 53.21% of physically inactive respondents.
+
+The difference between these groups was 15.15 percentage points.
+
+### Hypothesis Testing
+
+```{r chi-square-test}
+chi_result <- chisq.test(
+  activity_hypertension,
+  correct = FALSE
+)
+
+print(chi_result)
+```
+
+### Expected Cell Counts
+
+```{r expected-counts}
+kable(
+  chi_result$expected,
+  digits = 2,
+  caption = "Expected Cell Frequencies"
+)
+```
+
+All expected cell frequencies were greater than five, satisfying the expected-frequency condition of the Pearson chi-square test.
+
+### Effect Size
+
+Cramer's V was calculated to evaluate the strength of the association between physical activity and hypertension.
+
+```{r effect-size}
+cramers_v <- sqrt(
+  as.numeric(chi_result$statistic) /
+    (sum(activity_hypertension) *
+       (min(dim(activity_hypertension)) - 1))
+)
+
+print(cramers_v)
+```
+
+### Summary of Inferential Results
+
+| Statistical Measure | Result |
+|---|---:|
+| Statistical test | Pearson chi-square |
+| Sample size | 375,320 |
+| Chi-square statistic | 6415.9 |
+| Degrees of freedom | 1 |
+| P-value | < 2.2e-16 |
+| Significance level | 0.05 |
+| Cramer's V | 0.1307 |
+| Statistical decision | Reject H0 |
+
+### Interpretation
+
+Under the assumptions of the ordinary Pearson chi-square test, the results indicate a statistically significant association between physical activity status and hypertension.
+
+Because the p-value was below the significance level of 0.05, the null hypothesis was rejected.
+
+However, Cramer's V of approximately 0.131 indicates a relatively weak association. Although the relationship is statistically significant, physical activity alone does not explain all differences in hypertension status.
+
+The large sample size should also be considered when interpreting statistical significance. Additionally, the test does not account for the complex sampling design of BRFSS.
+
+# Discussion
+
+## Key Findings
+
+The analysis identified several important patterns among respondents in the 2023 BRFSS dataset:
+
+- Approximately 76.27% of respondents reported participating in physical activity.
+- Approximately 41.65% of respondents reported hypertension.
+- Physically inactive respondents had higher median BMI values than physically active respondents.
+- Hypertension was reported by 53.21% of inactive respondents compared with 38.06% of active respondents.
+- Similar patterns were observed among both male and female respondents.
+- Age and BMI demonstrated weak positive correlations with days of poor physical health.
+- The chi-square analysis identified a statistically significant but relatively weak association between physical activity and hypertension.
+
+## Interpretation of Findings
+
+The findings support the alternative hypothesis that physical activity status is associated with hypertension status.
+
+Physically inactive respondents had higher reported hypertension percentages and higher median BMI values. These findings highlight the importance of examining lifestyle behaviors when evaluating cardiovascular health outcomes.
+
+However, hypertension is influenced by multiple factors, including age, genetics, dietary habits, socioeconomic conditions, and access to healthcare. Therefore, the observed association should not be interpreted as evidence that physical inactivity directly caused hypertension.
+
+## Limitations
+
+Several limitations should be considered when interpreting the findings.
+
+First, BRFSS relies on self-reported information, which may introduce recall bias and reporting inaccuracies.
+
+Second, the cross-sectional study design prevents conclusions about causation or the temporal relationship between physical activity and hypertension.
+
+Third, 58,003 observations were excluded because of missing information or responses excluded during recoding. Complete-case analysis may introduce selection bias.
+
+Fourth, the analysis did not incorporate BRFSS survey weights, strata, or clustering. Therefore, the percentages describe the analytical sample and should not be interpreted as nationally representative estimates. The ordinary chi-square p-value also does not account for the complex survey design.
+
+Finally, potential confounding variables were not controlled through multivariable regression analysis. Future studies could investigate whether the observed association remains after adjusting for age, BMI, sex, and additional health characteristics.
+
+## Public Health Implications
+
+The findings highlight the potential importance of physical activity promotion as part of broader cardiovascular disease prevention strategies.
+
+Public health professionals may consider:
+
+- Increasing access to safe and affordable opportunities for physical activity.
+- Supporting community-based health education programs.
+- Encouraging regular blood pressure screening.
+- Addressing barriers to physical activity and preventive healthcare.
+- Developing interventions that consider demographic and socioeconomic differences.
+
+# Conclusion
+
+This project examined the relationships between physical activity, BMI, and hypertension using data from the 2023 Behavioral Risk Factor Surveillance System.
+
+After data cleaning, 375,320 respondents were included in the final analysis. Physically inactive respondents demonstrated higher median BMI values and a higher percentage of reported hypertension than physically active respondents.
+
+The Pearson chi-square test identified a statistically significant association between physical activity and hypertension under its conventional assumptions, while Cramer's V indicated that the association was relatively weak.
+
+Overall, the findings emphasize the importance of physical activity as a relevant factor in cardiovascular health research while recognizing that hypertension is a multifactorial condition.
+
+This project also demonstrates the application of statistical programming, data management, descriptive statistics, data visualization, and inferential statistical analysis using R.
+
+# References
+
+Centers for Disease Control and Prevention. (n.d.-a). *2023 BRFSS codebook*. https://www.cdc.gov/brfss/annual_data/annual_2023.html
+
+Centers for Disease Control and Prevention. (n.d.-b). *2023 BRFSS survey data and documentation*. https://www.cdc.gov/brfss/annual_data/annual_2023.html
+
+R Core Team. (2026). *R: A language and environment for statistical computing* [Computer software]. R Foundation for Statistical Computing. https://www.R-project.org/
+
+Wickham, H. (2016). *ggplot2: Elegant graphics for data analysis* (2nd ed.). Springer. https://link.springer.com/book/10.1007/978-3-319-24277-4 
+
+# Software and Reproducibility
+
+The analysis was conducted using R and RStudio. The following session information documents the software environment used to generate this report.
+
+```{r session-information}
+sessionInfo()
+```
